@@ -145,24 +145,100 @@ function mkPatientSearch(inputId,dropId,onSelect){
 }
 
 /* ── Doctor search ── */
-function mkDoctorSearch(inputId,dropId,onSelect,getDtype,getSpec){
-  const inp=document.getElementById(inputId),drop=document.getElementById(dropId);
-  if(!inp||!drop)return; let tm;
-  const doSearch=async()=>{
-    const q=inp.value.trim(),dtype=typeof getDtype==='function'?getDtype():(getDtype||''),spec=typeof getSpec==='function'?getSpec():(getSpec||'');
-    try{ const r=await fetch(`/api/search-doctors/?q=${encodeURIComponent(q)}&type=${dtype}&specialization=${encodeURIComponent(spec)}`); const data=await r.json();
-      drop.innerHTML=''; if(!data.results?.length){drop.classList.remove('open');return;}
-      data.results.forEach(d=>{ const item=document.createElement('div'); item.className='sd-item';
-        const dot=d.available?`<span class="text-teal">●</span>`:`<span class="text-muted">○</span>`;
-        item.innerHTML=`<div class="sd-name">${dot} ${d.name}</div><div class="sd-sub">${d.specialization||d.type||'General'}${d.room?' · '+d.room:''}</div>`;
-        item.onclick=()=>{ onSelect(d); inp.value=d.name; drop.classList.remove('open'); }; drop.appendChild(item); });
-      drop.classList.add('open');
-    }catch(e){}
+function mkDoctorSearch(inputId, dropId, onSelect, getDtype, getSpec) {
+  const inp  = document.getElementById(inputId);
+  const drop = document.getElementById(dropId);
+  if (!inp || !drop) return;
+
+  let tm, seq = 0, controller = null;
+  const close = () => drop.classList.remove('open');
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  const showError = msg => {
+    drop.innerHTML = `<div class="sd-item sd-error">${esc(msg)}</div>`;
+    drop.classList.add('open');
   };
-  inp.addEventListener('input',()=>{ clearTimeout(tm); tm=setTimeout(doSearch,120); });
-  inp.addEventListener('focus',doSearch);
-  document.addEventListener('click',e=>{ if(!inp.contains(e.target)&&!drop.contains(e.target))drop.classList.remove('open'); });
-  return {refresh:doSearch};
+
+  const doSearch = async () => {
+    const q     = inp.value.trim();
+    const dtype = typeof getDtype === 'function' ? getDtype() : (getDtype || '');
+    const spec  = typeof getSpec  === 'function' ? getSpec()  : (getSpec  || '');
+
+    const mySeq = ++seq;
+    controller?.abort();
+    controller = new AbortController();
+
+    try {
+      const url = `/api/search-doctors/?q=${encodeURIComponent(q)}`
+                + `&type=${encodeURIComponent(dtype)}`
+                + `&specialization=${encodeURIComponent(spec)}`;
+
+      const r = await fetch(url, {
+        signal: controller.signal,
+        credentials: 'same-origin',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      });
+      if (mySeq !== seq) return;                        // stale response
+
+      // @login_required redirects → 200 + HTML (not JSON). Detect & report.
+      const ct = (r.headers.get('content-type') || '').toLowerCase();
+      if (!ct.includes('application/json')) {
+        showError('Session expired — please refresh the page');
+        return;
+      }
+      if (!r.ok) {
+        showError(`Search failed (HTTP ${r.status})`);
+        return;
+      }
+
+      const data = await r.json();
+      if (mySeq !== seq) return;
+
+      const results = Array.isArray(data?.results) ? data.results : [];
+      drop.innerHTML = '';
+      if (!results.length) { close(); return; }
+
+      const frag = document.createDocumentFragment();
+      for (const d of results) {
+        const item = document.createElement('div');
+        item.className = 'sd-item';
+        const dot = d.available
+          ? '<span class="text-teal">●</span>'
+          : '<span class="text-muted">○</span>';
+        item.innerHTML =
+          `<div class="sd-name">${dot} ${esc(d.name)}</div>` +
+          `<div class="sd-sub">${esc(d.specialization || d.type || 'General')}` +
+          `${d.room ? ' · ' + esc(d.room) : ''}</div>`;
+        item.addEventListener('click', () => {
+          if (typeof onSelect === 'function') onSelect(d);
+          inp.value = d.name ?? '';
+          close();
+        });
+        frag.appendChild(item);
+      }
+      drop.appendChild(frag);
+      drop.classList.add('open');
+
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+      console.error('[mkDoctorSearch]', e);
+      showError('Search failed');
+    }
+  };
+
+  inp.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(doSearch, 120); });
+  inp.addEventListener('focus', doSearch);
+
+  const onDocClick = e => {
+    if (!inp.contains(e.target) && !drop.contains(e.target)) close();
+  };
+  document.addEventListener('click', onDocClick);
+
+  return {
+    refresh: doSearch,
+    destroy() { document.removeEventListener('click', onDocClick); controller?.abort(); }
+  };
 }
 
 /* ── Bed loader ── */
