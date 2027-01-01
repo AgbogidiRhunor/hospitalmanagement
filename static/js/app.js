@@ -63,7 +63,15 @@ const R = {
     const t=document.createElement('div');
     const icons={ok:'✓',err:'✕',warn:'⚠',info:'ℹ'};
     t.className=`toast toast-${type==='info'?'':type}`.trim();
-    t.innerHTML=`<div class="toast-icon">${icons[type]||'·'}</div><span>${msg}</span>`;
+
+    const icon=document.createElement('div');
+    icon.className='toast-icon';
+    icon.textContent=icons[type]||'·';
+
+    const span=document.createElement('span');
+    span.textContent=msg;
+
+    t.append(icon,span);
     ct.appendChild(t);
     requestAnimationFrame(()=>requestAnimationFrame(()=>t.classList.add('show')));
     setTimeout(()=>{ t.classList.remove('show'); setTimeout(()=>t.remove(),220); },3200);
