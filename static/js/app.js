@@ -129,19 +129,64 @@ function mkTestSearch(inputId,dropId,onSelect){
 }
 
 /* ── Patient search ── */
-function mkPatientSearch(inputId,dropId,onSelect){
-  const inp=document.getElementById(inputId),drop=document.getElementById(dropId);
-  if(!inp||!drop)return; let tm;
-  inp.addEventListener('input',()=>{ clearTimeout(tm); tm=setTimeout(async()=>{
-    const q=inp.value.trim(); if(!q){drop.classList.remove('open');return;}
-    try{ const r=await fetch(`/api/search-patient/?q=${encodeURIComponent(q)}`); const data=await r.json();
-      drop.innerHTML=''; if(!data.results?.length){drop.classList.remove('open');return;}
-      data.results.forEach(p=>{ const item=document.createElement('div'); item.className='sd-item';
-        item.innerHTML=`<div class="sd-name">${p.name}</div><div class="sd-sub">@${p.username}</div>`;
-        item.onclick=()=>{ onSelect(p); inp.value=p.name; drop.classList.remove('open'); }; drop.appendChild(item); });
-      drop.classList.add('open');
-    }catch(e){} },120); });
-  document.addEventListener('click',e=>{ if(!inp.contains(e.target)&&!drop.contains(e.target))drop.classList.remove('open'); });
+function mkPatientSearch(inputId, dropId, onSelect) {
+  const inp = document.getElementById(inputId);
+  const drop = document.getElementById(dropId);
+  if (!inp || !drop) return;
+
+  let tm;
+  let controller;
+
+  inp.addEventListener('input', () => {
+    clearTimeout(tm);
+    tm = setTimeout(async () => {
+      const q = inp.value.trim();
+      if (!q) { drop.classList.remove('open'); return; }
+
+      controller?.abort();
+      controller = new AbortController();
+
+      try {
+        const r = await fetch(
+          `/api/search-patient/?q=${encodeURIComponent(q)}`,
+          { signal: controller.signal },
+        );
+        const data = await r.json();
+
+        drop.innerHTML = '';
+        if (!data.results?.length) { drop.classList.remove('open'); return; }
+
+        data.results.forEach(p => {
+          const item = document.createElement('div');
+          item.className = 'sd-item';
+
+          const name = document.createElement('div');
+          name.className = 'sd-name';
+          name.textContent = p.name;
+
+          const sub = document.createElement('div');
+          sub.className = 'sd-sub';
+          sub.textContent = '@' + p.username;
+
+          item.append(name, sub);
+          item.onclick = () => {
+            onSelect(p);
+            inp.value = p.name;
+            drop.classList.remove('open');
+          };
+          drop.appendChild(item);
+        });
+
+        drop.classList.add('open');
+      } catch (e) { /* aborted or network error — swallow, same as before */ }
+    }, 120);
+  });
+
+  document.addEventListener('click', e => {
+    if (!inp.contains(e.target) && !drop.contains(e.target)) {
+      drop.classList.remove('open');
+    }
+  });
 }
 
 /* ── Doctor search ── */
