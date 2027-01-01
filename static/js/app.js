@@ -108,24 +108,59 @@ function mkDrugSearch(inputId,dropId,onSelect){
 }
 
 /* ── Lab test search ── */
-function mkTestSearch(inputId,dropId,onSelect){
-  const inp=document.getElementById(inputId),drop=document.getElementById(dropId);
-  if(!inp||!drop)return;
+function mkTestSearch(inputId, dropId, onSelect) {
+  const inp = document.getElementById(inputId), drop = document.getElementById(dropId);
+  if (!inp || !drop) return;
   let tm;
-  const doSearch=async()=>{
-    const q=inp.value.trim();
-    try{ const r=await fetch(`/records/api/lab-test-search/?q=${encodeURIComponent(q)}`); const data=await r.json();
-      drop.innerHTML=''; if(!data.results?.length){drop.classList.remove('open');return;}
-      data.results.forEach(t=>{ const item=document.createElement('div'); item.className='sd-item';
-        item.innerHTML=`<div class="sd-name">${t.name}</div><div class="sd-sub">${t.category||'—'} · ₦${Number(t.price).toLocaleString()}</div>`;
-        item.onclick=()=>{ onSelect(t); inp.value=''; drop.classList.remove('open'); }; drop.appendChild(item); });
+  let controller;
+
+  const doSearch = async () => {
+    const q = inp.value.trim();
+
+    controller?.abort();
+    controller = new AbortController();
+
+    try {
+      const r = await fetch(
+        `/records/api/lab-test-search/?q=${encodeURIComponent(q)}`,
+        { signal: controller.signal },
+      );
+      const data = await r.json();
+
+      drop.innerHTML = '';
+      if (!data.results?.length) { drop.classList.remove('open'); return; }
+
+      data.results.forEach(t => {
+        const item = document.createElement('div');
+        item.className = 'sd-item';
+
+        const name = document.createElement('div');
+        name.className = 'sd-name';
+        name.textContent = t.name;
+
+        const sub = document.createElement('div');
+        sub.className = 'sd-sub';
+        sub.textContent = `${t.category || '—'} · ₦${Number(t.price).toLocaleString()}`;
+
+        item.append(name, sub);
+        item.onclick = () => {
+          onSelect(t);
+          inp.value = '';
+          drop.classList.remove('open');
+        };
+        drop.appendChild(item);
+      });
       drop.classList.add('open');
-    }catch(e){}
+    } catch (e) { /* aborted or network error — swallow, same as before */ }
   };
-  inp.addEventListener('input',()=>{ clearTimeout(tm); tm=setTimeout(doSearch,80); });
-  inp.addEventListener('focus',doSearch); inp.addEventListener('click',()=>{ if(!inp.value.trim())doSearch(); });
-  document.addEventListener('click',e=>{ if(!inp.contains(e.target)&&!drop.contains(e.target))drop.classList.remove('open'); });
-  return {open:doSearch};
+
+  inp.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(doSearch, 80); });
+  inp.addEventListener('focus', doSearch);
+  inp.addEventListener('click', () => { if (!inp.value.trim()) doSearch(); });
+  document.addEventListener('click', e => {
+    if (!inp.contains(e.target) && !drop.contains(e.target)) drop.classList.remove('open');
+  });
+  return { open: doSearch };
 }
 
 /* ── Patient search ── */
