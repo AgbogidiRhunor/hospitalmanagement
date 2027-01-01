@@ -87,24 +87,65 @@ document.addEventListener('keydown',e=>{ if(e.key==='Escape') document.querySele
 document.querySelectorAll('.overlay').forEach(o=>o.addEventListener('click',e=>{ if(e.target===o)o.classList.remove('open'); }));
 
 /* ── Drug search ── */
-function mkDrugSearch(inputId,dropId,onSelect){
-  const inp=document.getElementById(inputId),drop=document.getElementById(dropId);
-  if(!inp||!drop)return;
+function mkDrugSearch(inputId, dropId, onSelect) {
+  const inp = document.getElementById(inputId), drop = document.getElementById(dropId);
+  if (!inp || !drop) return;
   let tm;
-  const doSearch=async()=>{
-    const q=inp.value.trim();
-    try{ const r=await fetch(`/records/api/drug-search/?q=${encodeURIComponent(q)}`); const data=await r.json();
-      drop.innerHTML=''; if(!data.results?.length){drop.classList.remove('open');return;}
-      data.results.forEach(d=>{ const item=document.createElement('div'); item.className='sd-item';
-        item.innerHTML=`<div class="sd-name">${d.name}${d.strength?` <span class="text-muted">(${d.strength})</span>`:''}</div><div class="sd-sub">₦${Number(d.price).toLocaleString()} · ${d.form||''}${d.is_injection?' · 💉':''}</div>`;
-        item.onclick=()=>{ onSelect(d); inp.value=''; drop.classList.remove('open'); }; drop.appendChild(item); });
+  let controller;
+
+  const doSearch = async () => {
+    const q = inp.value.trim();
+
+    controller?.abort();
+    controller = new AbortController();
+
+    try {
+      const r = await fetch(
+        `/records/api/drug-search/?q=${encodeURIComponent(q)}`,
+        { signal: controller.signal },
+      );
+      const data = await r.json();
+
+      drop.innerHTML = '';
+      if (!data.results?.length) { drop.classList.remove('open'); return; }
+
+      data.results.forEach(d => {
+        const item = document.createElement('div');
+        item.className = 'sd-item';
+
+        const name = document.createElement('div');
+        name.className = 'sd-name';
+        name.textContent = d.name;
+        if (d.strength) {
+          const strength = document.createElement('span');
+          strength.className = 'text-muted';
+          strength.textContent = ` (${d.strength})`;
+          name.appendChild(strength);
+        }
+
+        const sub = document.createElement('div');
+        sub.className = 'sd-sub';
+        sub.textContent = `₦${Number(d.price).toLocaleString()} · ${d.form || ''}${d.is_injection ? ' · 💉' : ''}`;
+
+        item.append(name, sub);
+        item.onclick = () => {
+          onSelect(d);
+          inp.value = '';
+          drop.classList.remove('open');
+        };
+        drop.appendChild(item);
+      });
       drop.classList.add('open');
-    }catch(e){}
+    } catch (e) { /* aborted or network error — swallow, same as before */ }
   };
-  inp.addEventListener('input',()=>{ clearTimeout(tm); tm=setTimeout(doSearch,80); });
-  inp.addEventListener('focus',doSearch); inp.addEventListener('click',()=>{ if(!inp.value.trim())doSearch(); });
-  document.addEventListener('click',e=>{ if(!inp.contains(e.target)&&!drop.contains(e.target))drop.classList.remove('open'); });
-  return {open:doSearch};
+
+  inp.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(doSearch, 80); });
+  inp.addEventListener('focus', doSearch);
+  inp.addEventListener('click', () => { if (!inp.value.trim()) doSearch(); });
+  document.addEventListener('click', e => {
+    if (!inp.contains(e.target) && !drop.contains(e.target)) drop.classList.remove('open');
+  });
+  return { open: doSearch };
 }
 
 /* ── Lab test search ── */
